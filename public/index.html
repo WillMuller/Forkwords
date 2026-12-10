@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Forkwords — Gestão e Estoque</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login-screen" class="login-wrap hidden">
+  <div class="login-card">
+    <div class="logo">Fork<span>words</span></div>
+    <p class="login-sub">Gestão e estoque da sua empresa</p>
+    <div id="setup-box">
+      <h2>Criar conta do dono</h2>
+      <p class="muted">Primeiro acesso: crie o login do dono para começar.</p>
+      <input id="setup-name" placeholder="Seu nome" autocomplete="off">
+      <input id="setup-pin" type="password" placeholder="PIN (mín. 4 dígitos)" inputmode="numeric">
+      <button class="btn primary" onclick="doSetup()">Criar conta e entrar</button>
+    </div>
+    <div id="login-box" class="hidden">
+      <h2>Entrar</h2>
+      <input id="login-name" placeholder="Nome" autocomplete="off">
+      <input id="login-pin" type="password" placeholder="PIN" inputmode="numeric">
+      <button class="btn primary" onclick="doLogin()">Entrar</button>
+    </div>
+    <p id="login-error" class="error"></p>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <aside class="sidebar">
+    <div class="logo small">Fork<span>words</span></div>
+    <nav id="nav"></nav>
+    <div class="user-box">
+      <div id="user-name"></div>
+      <div id="user-role" class="muted"></div>
+      <button class="btn ghost small" onclick="doLogout()">Sair</button>
+    </div>
+  </aside>
+
+  <main class="content">
+    <header class="topbar">
+      <h1 id="page-title">Painel</h1>
+      <span id="today-label" class="muted"></span>
+    </header>
+
+    <section id="tab-painel" class="tab">
+      <div class="kpis" id="kpis"></div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Vendas — últimos 30 dias</h3>
+          <canvas id="chart" width="600" height="220"></canvas>
+        </div>
+        <div class="card">
+          <h3>Mais vendidos no mês</h3>
+          <div id="top-products"></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Vendas por categoria</h3>
+          <div id="by-category"></div>
+        </div>
+        <div class="card">
+          <h3>Estoque acabando</h3>
+          <div id="low-stock-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-produtos" class="tab hidden">
+      <div class="card">
+        <h3>Novo produto</h3>
+        <form id="form-product" class="form-grid" onsubmit="saveProduct(event)">
+          <input name="name" placeholder="Nome do produto *" required>
+          <input name="sku" placeholder="SKU / código de barras">
+          <input name="category" placeholder="Categoria" value="Geral">
+          <input name="cost" type="number" step="0.01" min="0" placeholder="Custo (R$) *" required>
+          <input name="price" type="number" step="0.01" min="0" placeholder="Preço de venda (R$) *" required>
+          <input name="wholesalePrice" type="number" step="0.01" min="0" placeholder="Preço de atacado (R$)">
+          <input name="wholesaleMinQty" type="number" min="1" placeholder="Qtd. mínima p/ atacado">
+          <input name="stock" type="number" min="0" placeholder="Estoque *" required>
+          <input name="minStock" type="number" min="0" placeholder="Estoque mínimo" value="0">
+          <input name="expiryDate" type="date" placeholder="Validade">
+          <select name="supplierId" id="product-supplier"><option value="">Fornecedor (opcional)</option></select>
+          <button class="btn primary">Salvar produto</button>
+        </form>
+      </div>
+      <div class="card">
+        <div class="row-between">
+          <h3>Produtos</h3>
+          <input id="search-products" placeholder="Buscar por nome, categoria ou SKU..." oninput="loadProducts()">
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Produto</th><th>SKU</th><th>Categoria</th><th>Custo</th><th>Preço</th><th>Margem</th><th>Estoque</th><th></th></tr></thead>
+          <tbody id="products-body"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section id="tab-estoque" class="tab hidden">
+      <div class="card">
+        <h3>Ajuste de estoque</h3>
+        <form class="form-grid" onsubmit="adjustStock(event)">
+          <select name="productId" id="adjust-product" required></select>
+          <select name="type"><option value="entrada">Entrada</option><option value="saida">Saída</option></select>
+          <input name="quantity" type="number" min="1" placeholder="Quantidade *" required>
+          <input name="reason" placeholder="Motivo (ex.: compra, perda, contagem)">
+          <button class="btn primary">Registrar</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Movimentações recentes</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Qtd.</th><th>Motivo</th></tr></thead>
+          <tbody id="movements-body"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section id="tab-vendas" class="tab hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Nova venda (PDV)</h3>
+          <div class="form-grid">
+            <div class="row">
+              <input id="barcode-input" placeholder="Código de barras / SKU — Enter para buscar" onkeydown="if(event.key==='Enter')findByBarcode()">
+              <button class="btn" onclick="findByBarcode()">Buscar</button>
+            </div>
+            <select id="sale-product"></select>
+            <div class="row">
+              <input id="sale-qty" type="number" min="1" value="1">
+              <button class="btn" onclick="addToCart()">Adicionar</button>
+            </div>
+            <select id="sale-mode"><option value="varejo">Varejo</option><option value="atacado">Atacado</option></select>
+            <select id="sale-customer"><option value="">Cliente (opcional)</option></select>
+            <select id="sale-payment">
+              <option value="dinheiro">Dinheiro</option>
+              <option value="pix">Pix</option>
+              <option value="cartao">Cartão</option>
+              <option value="boleto">Boleto (gera conta a receber)</option>
+            </select>
+            <input id="sale-discount" type="number" step="0.01" min="0" value="0" placeholder="Desconto (R$)">
+            <div class="cart" id="cart"></div>
+            <div class="cart-total" id="cart-total">Total: R$ 0,00</div>
+            <button class="btn primary" onclick="finishSale()">Finalizar venda</button>
+            <button class="btn ghost" onclick="clearCart()">Limpar carrinho</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Últimas vendas</h3>
+          <div id="sales-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-clientes" class="tab hidden">
+      <div class="card">
+        <h3>Novo cliente</h3>
+        <form class="form-grid" onsubmit="savePerson(event,'customers')">
+          <input name="name" placeholder="Nome *" required>
+          <input name="phone" placeholder="WhatsApp (só números)">
+          <input name="email" placeholder="E-mail">
+          <input name="document" placeholder="CPF / CNPJ">
+          <input name="address" placeholder="Endereço">
+          <button class="btn primary">Salvar cliente</button>
+        </form>
+      </div>
+      <div class="card"><h3>Clientes</h3><div id="customers-list" class="list"></div></div>
+    </section>
+
+    <section id="tab-fornecedores" class="tab hidden">
+      <div class="card">
+        <h3>Novo fornecedor</h3>
+        <form class="form-grid" onsubmit="savePerson(event,'suppliers')">
+          <input name="name" placeholder="Nome *" required>
+          <input name="phone" placeholder="WhatsApp (só números)">
+          <input name="email" placeholder="E-mail">
+          <input name="document" placeholder="CNPJ">
+          <input name="address" placeholder="Endereço">
+          <button class="btn primary">Salvar fornecedor</button>
+        </form>
+      </div>
+      <div class="card"><h3>Fornecedores</h3><div id="suppliers-list" class="list"></div></div>
+    </section>
+
+    <section id="tab-financeiro" class="tab hidden">
+      <div class="card">
+        <h3>Nova conta</h3>
+        <form class="form-grid" onsubmit="saveBill(event)">
+          <select name="type"><option value="pagar">A pagar</option><option value="receber">A receber</option></select>
+          <input name="description" placeholder="Descrição *" required>
+          <input name="amount" type="number" step="0.01" min="0.01" placeholder="Valor (R$) *" required>
+          <input name="dueDate" type="date" required>
+          <input name="installments" type="number" min="2" max="24" placeholder="Parcelas (2 a 24, opcional)">
+          <label class="check"><input type="checkbox" name="recurring"> Repete todo mês</label>
+          <button class="btn primary">Lançar conta</button>
+        </form>
+      </div>
+      <div class="card">
+        <div class="row-between"><h3>Contas</h3>
+          <select id="finance-filter" onchange="loadFinance()">
+            <option value="">Todas</option><option value="pendente">Pendentes</option>
+            <option value="pago">Pagas</option><option value="cancelado">Canceladas</option>
+          </select>
+        </div>
+        <div id="finance-list" class="list"></div>
+      </div>
+    </section>
+
+    <section id="tab-relatorios" class="tab hidden">
+      <div class="card">
+        <div class="row-between">
+          <h3>Relatório de vendas</h3>
+          <div class="row">
+            <select id="report-days" onchange="loadReports()">
+              <option value="7">Últimos 7 dias</option>
+              <option value="30" selected>Últimos 30 dias</option>
+              <option value="90">Últimos 90 dias</option>
+            </select>
+            <button class="btn" onclick="exportCSV()">Exportar CSV (Excel)</button>
+          </div>
+        </div>
+        <div class="kpis" id="report-kpis"></div>
+        <div class="grid-2">
+          <div><h4>Mais lucrativos</h4><div id="report-profitable"></div></div>
+          <div><h4>Curva ABC (por faturamento)</h4><div id="report-abc"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-alertas" class="tab hidden">
+      <div class="card"><h3>Alertas inteligentes</h3><div id="alerts-list"></div></div>
+    </section>
+
+    <section id="tab-previsao" class="tab hidden">
+      <div class="card"><h3>Previsão de demanda — próximos 7 dias</h3><div id="forecast-list"></div></div>
+      <div class="card"><h3>Pedido de compra sugerido (por fornecedor)</h3><div id="forecast-orders"></div></div>
+    </section>
+
+    <section id="tab-promocoes" class="tab hidden">
+      <div class="card">
+        <h3>Nova promoção</h3>
+        <form class="form-grid" onsubmit="savePromotion(event)">
+          <select name="type" id="promo-type" onchange="togglePromoFields()">
+            <option value="desconto">Desconto por quantidade</option>
+            <option value="combo">Combo (preço fechado)</option>
+          </select>
+          <select name="productId" id="promo-product"></select>
+          <input name="discountPercent" id="promo-discount" type="number" min="1" max="100" placeholder="% de desconto">
+          <input name="minQuantity" id="promo-minqty" type="number" min="1" placeholder="Qtd. mínima">
+          <input name="fixedPrice" id="promo-fixed" type="number" step="0.01" min="0.01" placeholder="Preço fechado do combo (R$)" class="hidden">
+          <input name="comboProducts" id="promo-combo" placeholder="IDs dos produtos do combo, separados por vírgula" class="hidden">
+          <button class="btn primary">Salvar promoção</button>
+        </form>
+      </div>
+      <div class="card"><h3>Promoções</h3><div id="promotions-list" class="list"></div></div>
+    </section>
+
+    <section id="tab-equipe" class="tab hidden">
+      <div class="card">
+        <h3>Novo usuário</h3>
+        <form class="form-grid" onsubmit="saveUser(event)">
+          <input name="name" placeholder="Nome *" required>
+          <input name="pin" type="password" placeholder="PIN (mín. 4 dígitos) *" required>
+          <select name="role"><option value="vendedor">Vendedor (vendas e clientes)</option><option value="estoquista">Estoquista (produtos, estoque, alertas e previsão)</option></select>
+          <button class="btn primary">Cadastrar usuário</button>
+        </form>
+      </div>
+      <div class="card"><h3>Equipe</h3><div id="users-list" class="list"></div></div>
+    </section>
+  </main>
+</div>
+
+<nav class="mobile-nav" id="mobile-nav"></nav>
+<script src="app.js"></script>
+</body>
+</html>
