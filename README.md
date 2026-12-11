@@ -1,5 +1,9 @@
 # 🟣 Forkwords
 
+![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white)
+![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white)
+![Testes](https://img.shields.io/badge/testes-19%20passando-brightgreen?style=flat)
+
 Sistema completo de gestão e estoque para pequenas empresas, em português e pensado para o celular.
 
 API REST em **Node.js + Express**, com painel web em tema roxo e preto, produtos, vendas (PDV), estoque, clientes, fornecedores, financeiro, relatórios, alertas inteligentes, previsão de demanda, promoções e controle de usuários. Os dados ficam salvos em `data.json` — sem banco de dados externo.
