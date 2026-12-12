@@ -350,3 +350,87 @@ test('WhatsApp de pedido e de fornecedor montam o link wa.me', async () => {
   assert.strictEqual(waSup.status, 200);
   assert.ok(waSup.data.url.startsWith('https://wa.me/48999990000'));
 });
+
+let commissionSellerId = null;
+let commissionSaleId = null;
+
+test('vendedor com comissão: venda grava a taxa e o valor da comissão', async () => {
+  const created = await post('/api/users', { name: 'Comissionada', pin: '9999', role: 'vendedor', commissionRate: 10 });
+  assert.strictEqual(created.status, 201);
+  assert.strictEqual(created.data.commissionRate, 10);
+  commissionSellerId = created.data.id;
+
+  const invalid = await post('/api/users', { name: 'Taxa Errada', pin: '9999', role: 'vendedor', commissionRate: 150 });
+  assert.strictEqual(invalid.status, 400);
+
+  const login = await post('/api/auth/login', { name: 'Comissionada', pin: '9999' });
+  assert.strictEqual(login.status, 200);
+  const token = login.data.token;
+
+  // 2 canecas de R$ 30 = R$ 60; comissão de 10% = R$ 6,00
+  const sale = await post('/api/sales', {
+    items: [{ productId: productB.id, quantity: 2 }],
+    payment: 'pix',
+  }, token);
+  assert.strictEqual(sale.status, 201);
+  assert.strictEqual(sale.data.total, 60);
+  assert.strictEqual(sale.data.sellerName, 'Comissionada');
+  assert.strictEqual(sale.data.commissionRate, 10);
+  assert.strictEqual(sale.data.commission, 6);
+  commissionSaleId = sale.data.id;
+});
+
+test('mudar a taxa vale só para as próximas vendas', async () => {
+  const updated = await req('PUT', `/api/users/${commissionSellerId}/commission`, { commissionRate: 20 });
+  assert.strictEqual(updated.status, 200);
+  assert.strictEqual(updated.data.commissionRate, 20);
+
+  const invalid = await req('PUT', `/api/users/${commissionSellerId}/commission`, { commissionRate: -5 });
+  assert.strictEqual(invalid.status, 400);
+
+  const login = await post('/api/auth/login', { name: 'Comissionada', pin: '9999' });
+  const sale = await post('/api/sales', {
+    items: [{ productId: productB.id, quantity: 1 }],
+    payment: 'pix',
+  }, login.data.token);
+  assert.strictEqual(sale.status, 201);
+  assert.strictEqual(sale.data.commission, 6); // 20% de R$ 30
+
+  // Relatório: 2 vendas, R$ 90 de faturamento, R$ 6 + R$ 6 de comissão
+  const report = await req('GET', '/api/reports/commissions?days=30');
+  assert.strictEqual(report.status, 200);
+  const row = report.data.sellers.find((s) => s.sellerId === commissionSellerId);
+  assert.ok(row);
+  assert.strictEqual(row.salesCount, 2);
+  assert.strictEqual(row.revenue, 90);
+  assert.strictEqual(row.commission, 12);
+  assert.strictEqual(row.avgTicket, 45);
+  assert.ok(report.data.totalCommission >= 12);
+
+  // Cancelar a segunda venda tira a comissão dela do relatório
+  const cancelled = await post(`/api/sales/${sale.data.id}/cancel`, {});
+  assert.strictEqual(cancelled.status, 200);
+  const after = await req('GET', '/api/reports/commissions?days=30');
+  const rowAfter = after.data.sellers.find((s) => s.sellerId === commissionSellerId);
+  assert.strictEqual(rowAfter.salesCount, 1);
+  assert.strictEqual(rowAfter.commission, 6);
+});
+
+test('vendedor vê só a própria comissão e estoquista não acessa', async () => {
+  const login = await post('/api/auth/login', { name: 'Comissionada', pin: '9999' });
+  const own = await req('GET', '/api/reports/commissions?days=30', null, login.data.token);
+  assert.strictEqual(own.status, 200);
+  assert.strictEqual(own.data.sellers.length, 1);
+  assert.strictEqual(own.data.sellers[0].sellerId, commissionSellerId);
+  assert.strictEqual(own.data.totalCommission, 6);
+
+  const stockUser = await post('/api/users', { name: 'Estoquista Teste', pin: '1111', role: 'estoquista' });
+  assert.strictEqual(stockUser.status, 201);
+  assert.strictEqual(stockUser.data.commissionRate, 0);
+  const stockLogin = await post('/api/auth/login', { name: 'Estoquista Teste', pin: '1111' });
+  const denied = await req('GET', '/api/reports/commissions?days=30', null, stockLogin.data.token);
+  assert.strictEqual(denied.status, 403);
+
+  const summary = await req('GET', '/api/summary');
+  assert.ok(summary.data.monthCommission >= 6);
+});

@@ -1,7 +1,8 @@
 // Forkwords — sistema de gestão e estoque
 // API REST em Node.js + Express com painel web.
 // Produtos, vendas (PDV), estoque, clientes, fornecedores, financeiro,
-// relatórios, alertas inteligentes, previsão de demanda, promoções e usuários.
+// relatórios, alertas inteligentes, previsão de demanda, promoções, usuários
+// e comissão de vendedores.
 // Os dados ficam salvos em data.json, na mesma pasta.
 
 const express = require('express');
@@ -124,7 +125,29 @@ const ROLE_TABS = {
 };
 
 function publicUser(user) {
-  return { id: user.id, name: user.name, role: user.role, tabs: ROLE_TABS[user.role] || [] };
+  return {
+    id: user.id,
+    name: user.name,
+    role: user.role,
+    commissionRate: isNumber(user.commissionRate) ? user.commissionRate : 0,
+    tabs: ROLE_TABS[user.role] || [],
+  };
+}
+
+// Comissão do vendedor: percentual (0 a 100) sobre o total da venda,
+// já com os descontos aplicados. Ausente vale 0 (sem comissão).
+function parseCommissionRate(value) {
+  if (value === undefined || value === null || value === '') return 0;
+  if (!isNumber(value) || value < 0 || value > 100) return null;
+  return round2(value);
+}
+
+function commissionOf(sale, seller) {
+  // Vendas novas guardam a comissão calculada na hora da venda (snapshot da
+  // taxa); vendas antigas, sem esse campo, usam a taxa atual do vendedor.
+  if (isNumber(sale.commission)) return sale.commission;
+  const rate = seller && isNumber(seller.commissionRate) ? seller.commissionRate : 0;
+  return round2((sale.total * rate) / 100);
 }
 
 function auth(req, res, next) {
@@ -169,7 +192,7 @@ app.post('/api/users/setup', (req, res) => {
   if (data.users.length > 0) {
     return res.status(400).json({ error: 'A conta do dono já foi criada.' });
   }
-  const user = { id: data.next.user++, name: name.trim(), pin: pin.trim(), role: 'dono', createdAt: new Date().toISOString() };
+  const user = { id: data.next.user++, name: name.trim(), pin: pin.trim(), role: 'dono', commissionRate: 0, createdAt: new Date().toISOString() };
   data.users.push(user);
   saveData(data);
   const token = crypto.randomBytes(16).toString('hex');
@@ -206,7 +229,7 @@ app.get('/api/users', auth, allow('dono'), (req, res) => {
 
 // POST /api/users — cadastra vendedor ou estoquista (só o dono)
 app.post('/api/users', auth, allow('dono'), (req, res) => {
-  const { name, pin, role } = req.body || {};
+  const { name, pin, role, commissionRate } = req.body || {};
   if (typeof name !== 'string' || !name.trim()) {
     return res.status(400).json({ error: 'Informe o nome.' });
   }
@@ -216,14 +239,33 @@ app.post('/api/users', auth, allow('dono'), (req, res) => {
   if (!['vendedor', 'estoquista'].includes(role)) {
     return res.status(400).json({ error: 'O perfil precisa ser vendedor ou estoquista.' });
   }
+  const rate = parseCommissionRate(commissionRate);
+  if (rate === null) {
+    return res.status(400).json({ error: 'A comissão precisa ser um percentual de 0 a 100.' });
+  }
   const data = loadData();
   if (data.users.some((u) => u.name.toLowerCase() === name.trim().toLowerCase())) {
     return res.status(400).json({ error: 'Já existe um usuário com esse nome.' });
   }
-  const user = { id: data.next.user++, name: name.trim(), pin: pin.trim(), role, createdAt: new Date().toISOString() };
+  const user = { id: data.next.user++, name: name.trim(), pin: pin.trim(), role, commissionRate: rate, createdAt: new Date().toISOString() };
   data.users.push(user);
   saveData(data);
   res.status(201).json(publicUser(user));
+});
+
+// PUT /api/users/:id/commission — define a comissão (%) do vendedor (só o dono).
+// Vale para as próximas vendas; as já registradas mantêm a taxa da época.
+app.put('/api/users/:id/commission', auth, allow('dono'), (req, res) => {
+  const rate = parseCommissionRate((req.body || {}).commissionRate);
+  if (rate === null || (req.body || {}).commissionRate === undefined) {
+    return res.status(400).json({ error: 'A comissão precisa ser um percentual de 0 a 100.' });
+  }
+  const data = loadData();
+  const user = data.users.find((u) => u.id === Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'Usuário não encontrado.' });
+  user.commissionRate = rate;
+  saveData(data);
+  res.json(publicUser(user));
 });
 
 // DELETE /api/users/:id — remove um usuário (só o dono; não remove o último dono)
@@ -653,6 +695,9 @@ app.post('/api/sales', auth, allow('dono', 'vendedor'), (req, res) => {
     product.stock -= item.quantity;
   }
 
+  const seller = data.users.find((u) => u.id === req.user.id) || req.user;
+  const commissionRate = isNumber(seller.commissionRate) ? seller.commissionRate : 0;
+
   const sale = {
     id: data.next.sale++,
     items: saleItems,
@@ -664,6 +709,9 @@ app.post('/api/sales', auth, allow('dono', 'vendedor'), (req, res) => {
     payment,
     customerId: Number.isInteger(customerId) ? customerId : null,
     sellerId: req.user.id,
+    sellerName: seller.name,
+    commissionRate,
+    commission: round2((total * commissionRate) / 100),
     createdAt: new Date().toISOString(),
     cancelled: false,
     financeId: null,
@@ -1037,6 +1085,69 @@ app.get('/api/reports/sales.csv', auth, (req, res) => {
   res.send(`\uFEFF${lines.join('\n')}`);
 });
 
+// GET /api/reports/commissions?days=7|30|90 — comissão por vendedor no período.
+// O dono vê a equipe toda (inclusive quem não vendeu); o vendedor vê só a dele.
+// Vendas canceladas não geram comissão.
+app.get('/api/reports/commissions', auth, allow('dono', 'vendedor'), (req, res) => {
+  const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const data = loadData();
+  const sales = activeSalesInPeriod(data, days);
+
+  const visible = req.user.role === 'dono' ? data.users : data.users.filter((u) => u.id === req.user.id);
+  const rows = new Map(
+    visible.map((u) => [
+      u.id,
+      {
+        sellerId: u.id,
+        name: u.name,
+        role: u.role,
+        commissionRate: isNumber(u.commissionRate) ? u.commissionRate : 0,
+        salesCount: 0,
+        revenue: 0,
+        commission: 0,
+      },
+    ])
+  );
+
+  for (const sale of sales) {
+    if (req.user.role !== 'dono' && sale.sellerId !== req.user.id) continue;
+    // Vendedor removido da equipe continua no relatório pelo nome da venda.
+    if (!rows.has(sale.sellerId)) {
+      rows.set(sale.sellerId, {
+        sellerId: sale.sellerId,
+        name: sale.sellerName || 'Vendedor removido',
+        role: 'vendedor',
+        commissionRate: isNumber(sale.commissionRate) ? sale.commissionRate : 0,
+        salesCount: 0,
+        revenue: 0,
+        commission: 0,
+      });
+    }
+    const row = rows.get(sale.sellerId);
+    const seller = data.users.find((u) => u.id === sale.sellerId);
+    row.salesCount += 1;
+    row.revenue = round2(row.revenue + sale.total);
+    row.commission = round2(row.commission + commissionOf(sale, seller));
+  }
+
+  const totalRevenue = round2([...rows.values()].reduce((sum, r) => sum + r.revenue, 0));
+  const sellers = [...rows.values()]
+    .map((r) => ({
+      ...r,
+      avgTicket: r.salesCount > 0 ? round2(r.revenue / r.salesCount) : 0,
+      share: totalRevenue > 0 ? round2((r.revenue / totalRevenue) * 100) : 0,
+    }))
+    .sort((a, b) => b.commission - a.commission || b.revenue - a.revenue);
+
+  res.json({
+    days,
+    totalRevenue,
+    totalCommission: round2(sellers.reduce((sum, r) => sum + r.commission, 0)),
+    salesCount: sellers.reduce((sum, r) => sum + r.salesCount, 0),
+    sellers,
+  });
+});
+
 // ---------- Alertas inteligentes ----------
 
 function avgDailySales(data, productId, days) {
@@ -1357,6 +1468,12 @@ app.get('/api/summary', auth, (req, res) => {
       byProduct[item.name] = (byProduct[item.name] || 0) + item.quantity;
     }
   }
+  // Comissão do mês: o dono vê o total da equipe, o vendedor só a dele.
+  const monthCommission = round2(
+    monthSales
+      .filter((sale) => req.user.role === 'dono' || sale.sellerId === req.user.id)
+      .reduce((sum, sale) => sum + commissionOf(sale, data.users.find((u) => u.id === sale.sellerId)), 0)
+  );
   const topProducts = Object.entries(byProduct)
     .map(([name, quantity]) => ({ name, quantity }))
     .sort((a, b) => b.quantity - a.quantity)
@@ -1372,6 +1489,7 @@ app.get('/api/summary', auth, (req, res) => {
     pendingPay: round2(pendingPay),
     pendingReceive: round2(pendingReceive),
     projectedBalance: round2(monthRevenue + pendingReceive - pendingPay),
+    monthCommission: req.user.role === 'estoquista' ? 0 : monthCommission,
     productsCount: data.products.length,
     customersCount: data.customers.length,
     suppliersCount: data.suppliers.length,

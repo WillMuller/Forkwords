@@ -2,11 +2,11 @@
 
 ![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-19%20passando-brightgreen?style=flat)
+![Testes](https://img.shields.io/badge/testes-22%20passando-brightgreen?style=flat)
 
 Sistema completo de gestão e estoque para pequenas empresas, em português e pensado para o celular.
 
-API REST em **Node.js + Express**, com painel web em tema roxo e preto, produtos, vendas (PDV), estoque, clientes, fornecedores, financeiro, relatórios, alertas inteligentes, previsão de demanda, promoções e controle de usuários. Os dados ficam salvos em `data.json` — sem banco de dados externo.
+API REST em **Node.js + Express**, com painel web em tema roxo e preto, produtos, vendas (PDV), estoque, clientes, fornecedores, financeiro, relatórios, alertas inteligentes, previsão de demanda, promoções, controle de usuários e comissão de vendedores. Os dados ficam salvos em `data.json` — sem banco de dados externo.
 
 ## O que faz
 
@@ -21,6 +21,7 @@ API REST em **Node.js + Express**, com painel web em tema roxo e preto, produtos
 - **Previsão de demanda** — previsão dos próximos 7 dias por produto, com tendência, confiança e pedido de compra sugerido agrupado por fornecedor
 - **Promoções** — desconto por quantidade, combos com preço fechado e preço de atacado, aplicados sozinhos na venda
 - **Equipe** — login com PIN e perfis: dono (acesso total), vendedor (vendas e clientes) e estoquista (produtos, estoque, alertas e previsão)
+- **Comissão de vendedores** — percentual por vendedor sobre o total de cada venda (já com desconto), gravado na venda na hora em que ela acontece; mudar a taxa vale só para as próximas vendas e venda cancelada não gera comissão. O relatório mostra o ranking da equipe (vendas, faturamento, ticket médio, participação e comissão a pagar) e o painel traz o total de comissões do mês
 - **WhatsApp** — links prontos para avisar que o pedido chegou, confirmar entrega, cobrar conta a receber e pedir compra ao fornecedor
 
 ## Como rodar
@@ -52,6 +53,7 @@ npm run seed
 | POST | `/api/auth/logout` | Encerra a sessão |
 | GET | `/api/users` | Lista a equipe (só o dono) |
 | POST | `/api/users` | Cadastra vendedor ou estoquista (só o dono) |
+| PUT | `/api/users/:id/commission` | Define a comissão (%) do vendedor (só o dono) |
 | DELETE | `/api/users/:id` | Remove um usuário (só o dono) |
 
 ### Produtos e estoque
@@ -104,6 +106,7 @@ npm run seed
 |--------|------|-----------|
 | GET | `/api/reports/sales?days=7\|30\|90` | Vendas do período, lucro, giro e curva ABC |
 | GET | `/api/reports/sales.csv?days=30` | Exporta o relatório em CSV |
+| GET | `/api/reports/commissions?days=7\|30\|90` | Comissão por vendedor: ranking, faturamento, ticket médio e total a pagar (dono vê a equipe; vendedor, só a dele) |
 | GET | `/api/alerts` | Parados, vencendo, acabando, contas e sugestão de compra |
 | GET | `/api/forecast` | Demanda dos próximos 7 dias e pedido por fornecedor |
 | GET | `/api/promotions` | Lista as promoções |
@@ -129,7 +132,7 @@ Os links abrem o WhatsApp com a mensagem pronta — o envio é confirmado pela p
 npm test
 ```
 
-São 19 testes automatizados com o test runner do próprio Node, subindo o servidor numa porta de teste com dados temporários: setup e login do dono, permissões por perfil, cadastro e busca por código de barras, venda no varejo e no atacado com baixa de estoque, combo com preço fechado, cancelamento com devolução, boleto gerando conta a receber, parcelamento, conta recorrente, anexos, relatório e CSV, alertas, previsão, resumo do painel e links de WhatsApp.
+São 22 testes automatizados com o test runner do próprio Node, subindo o servidor numa porta de teste com dados temporários: setup e login do dono, permissões por perfil, cadastro e busca por código de barras, venda no varejo e no atacado com baixa de estoque, combo com preço fechado, cancelamento com devolução, boleto gerando conta a receber, parcelamento, conta recorrente, anexos, relatório e CSV, alertas, previsão, resumo do painel, links de WhatsApp e comissão de vendedores (taxa gravada na venda, mudança de taxa só para as próximas, cancelamento fora do relatório e permissão por perfil).
 
 ### Exemplo — cadastrar um produto
 
@@ -154,7 +157,7 @@ curl -X POST http://localhost:3000/api/sales \
 ```
 forkwords-code/
 ├── server.js          # API REST (Express) — toda a regra de negócio
-├── server.test.js     # 19 testes automatizados (node:test)
+├── server.test.js     # 22 testes automatizados (node:test)
 ├── seed.js            # Dados de exemplo (opcional)
 ├── data.json          # Dados da empresa (começa vazio)
 ├── package.json
