@@ -152,7 +152,8 @@ async function loadSummary() {
     <div class="kpi"><div class="label">Valor em estoque</div><div class="value">${brl(s.stockValue)}</div></div>
     <div class="kpi"><div class="label">A pagar (pendente)</div><div class="value red">${brl(s.pendingPay)}</div></div>
     <div class="kpi"><div class="label">A receber (pendente)</div><div class="value green">${brl(s.pendingReceive)}</div></div>
-    <div class="kpi"><div class="label">Saldo previsto</div><div class="value ${s.projectedBalance >= 0 ? 'green' : 'red'}">${brl(s.projectedBalance)}</div></div>`;
+    <div class="kpi"><div class="label">Saldo previsto</div><div class="value ${s.projectedBalance >= 0 ? 'green' : 'red'}">${brl(s.projectedBalance)}</div></div>
+    <div class="kpi"><div class="label">${user.role === 'vendedor' ? 'Minha comissão no mês' : 'Comissões do mês'}</div><div class="value purple">${brl(s.monthCommission)}</div></div>`;
   drawChart(s.daily);
   document.getElementById('top-products').innerHTML = s.topProducts.length
     ? s.topProducts.map((p) => `<div class="row-between"><span>${p.name}</span><b>${p.quantity} un.</b></div><div class="bar"><div style="width:${Math.min(100, p.quantity * 10)}%"></div></div>`).join('')
@@ -366,7 +367,7 @@ async function finishSale() {
     const sale = await api('POST', '/api/sales', body);
     clearCart();
     document.getElementById('sale-discount').value = 0;
-    alert(`Venda #${sale.id} registrada! Total: ${brl(sale.total)}`);
+    alert(`Venda #${sale.id} registrada! Total: ${brl(sale.total)}${sale.commission > 0 ? ` — sua comissão: ${brl(sale.commission)} (${sale.commissionRate}%)` : ''}`);
     printCoupon(sale);
     loadSaleScreen();
   } catch (err) { alert(err.message); }
@@ -394,7 +395,7 @@ async function loadSalesList() {
   const sales = await api('GET', '/api/sales');
   document.getElementById('sales-list').innerHTML = sales.slice(0, 10).map((s) => `
     <div>
-      <div><b>#${s.id}</b> — ${brl(s.total)} <span class="badge ${s.cancelled ? 'red' : 'green'}">${s.cancelled ? 'cancelada' : s.payment}</span><br>
+      <div><b>#${s.id}</b> — ${brl(s.total)} <span class="badge ${s.cancelled ? 'red' : 'green'}">${s.cancelled ? 'cancelada' : s.payment}</span>${s.sellerName ? ` <span class="muted">${s.sellerName}</span>` : ''}${!s.cancelled && s.commission > 0 ? ` <span class="badge purple">comissão ${brl(s.commission)}</span>` : ''}<br>
       <span class="muted">${s.items.map((i) => `${i.quantity}x ${i.name}`).join(', ')}</span></div>
       <div class="row" style="flex:0">
         ${!s.cancelled ? `<button class="btn small danger" onclick="cancelSale(${s.id})">Cancelar</button>` : ''}
@@ -535,6 +536,23 @@ async function loadReports() {
   document.getElementById('report-abc').innerHTML = r.abc.length
     ? r.abc.map((p) => `<div class="row-between"><span>${p.name}</span><span><span class="badge ${p.class === 'A' ? 'purple' : ''}">${p.class}</span> ${brl(p.revenue)}</span></div>`).join('')
     : '<p class="muted">Sem vendas no período.</p>';
+  loadCommissions(days);
+}
+
+async function loadCommissions(days) {
+  const c = await api('GET', `/api/reports/commissions?days=${days}`);
+  document.getElementById('commission-total').textContent =
+    `Total a pagar: ${brl(c.totalCommission)} em ${c.salesCount} venda(s)`;
+  const max = Math.max(...c.sellers.map((x) => x.commission), 1);
+  document.getElementById('report-commissions').innerHTML = c.sellers.length
+    ? c.sellers.map((x, i) => `
+      <div class="row-between">
+        <span>${i + 1}º <b>${x.name}</b> <span class="badge purple">${x.commissionRate}%</span><br>
+        <span class="muted">${x.salesCount} venda(s) — faturamento ${brl(x.revenue)} (${x.share}% do período) — ticket médio ${brl(x.avgTicket)}</span></span>
+        <b>${brl(x.commission)}</b>
+      </div>
+      <div class="bar"><div style="width:${Math.round((x.commission / max) * 100)}%"></div></div>`).join('')
+    : '<p class="muted">Nenhum vendedor cadastrado. Defina a comissão na aba Equipe.</p>';
 }
 
 async function exportCSV() {
@@ -656,8 +674,10 @@ async function deletePromotion(id) {
 async function saveUser(e) {
   e.preventDefault();
   const fd = new FormData(e.target);
+  const body = Object.fromEntries(fd.entries());
+  body.commissionRate = body.commissionRate === '' ? 0 : Number(body.commissionRate);
   try {
-    await api('POST', '/api/users', Object.fromEntries(fd.entries()));
+    await api('POST', '/api/users', body);
     e.target.reset();
     loadUsers();
   } catch (err) { alert(err.message); }
@@ -667,9 +687,21 @@ async function loadUsers() {
   const users = await api('GET', '/api/users');
   document.getElementById('users-list').innerHTML = users.map((u) => `
     <div>
-      <div><b>${u.name}</b><br><span class="muted">${u.role === 'dono' ? 'Dono — acesso total' : u.role === 'vendedor' ? 'Vendedor — vendas e clientes' : 'Estoquista — produtos, estoque, alertas e previsão'}</span></div>
-      ${u.id !== user.id ? `<button class="btn small danger" onclick="deleteUser(${u.id})">Remover</button>` : '<span class="badge purple">você</span>'}
+      <div><b>${u.name}</b> ${u.commissionRate > 0 ? `<span class="badge purple">comissão ${u.commissionRate}%</span>` : '<span class="badge">sem comissão</span>'}<br><span class="muted">${u.role === 'dono' ? 'Dono — acesso total' : u.role === 'vendedor' ? 'Vendedor — vendas e clientes' : 'Estoquista — produtos, estoque, alertas e previsão'}</span></div>
+      <div class="row" style="flex:0">
+        <button class="btn small" onclick="editCommission(${u.id}, ${u.commissionRate || 0})">Comissão</button>
+        ${u.id !== user.id ? `<button class="btn small danger" onclick="deleteUser(${u.id})">Remover</button>` : '<span class="badge purple">você</span>'}
+      </div>
     </div>`).join('');
+}
+
+async function editCommission(id, current) {
+  const value = prompt('Comissão sobre cada venda, em % (0 a 100). Vale para as próximas vendas:', current);
+  if (value === null) return;
+  try {
+    await api('PUT', `/api/users/${id}/commission`, { commissionRate: Number(String(value).replace(',', '.')) });
+    loadUsers();
+  } catch (err) { alert(err.message); }
 }
 
 async function deleteUser(id) {

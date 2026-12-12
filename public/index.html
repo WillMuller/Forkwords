@@ -228,6 +228,14 @@
           <div><h4>Curva ABC (por faturamento)</h4><div id="report-abc"></div></div>
         </div>
       </div>
+      <div class="card">
+        <div class="row-between">
+          <h3>Comissão de vendedores</h3>
+          <span class="muted" id="commission-total"></span>
+        </div>
+        <p class="muted">Percentual sobre o total de cada venda (já com desconto), definido na aba Equipe. Venda cancelada não gera comissão.</p>
+        <div id="report-commissions"></div>
+      </div>
     </section>
 
     <section id="tab-alertas" class="tab hidden">
@@ -265,6 +273,7 @@
           <input name="name" placeholder="Nome *" required>
           <input name="pin" type="password" placeholder="PIN (mín. 4 dígitos) *" required>
           <select name="role"><option value="vendedor">Vendedor (vendas e clientes)</option><option value="estoquista">Estoquista (produtos, estoque, alertas e previsão)</option></select>
+          <input name="commissionRate" type="number" step="0.1" min="0" max="100" placeholder="Comissão do vendedor (%)">
           <button class="btn primary">Cadastrar usuário</button>
         </form>
       </div>
