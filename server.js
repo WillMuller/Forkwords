@@ -17,6 +17,12 @@ const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// GET /api/health — verificação rápida de que a API está no ar (sem login,
+// para monitoramento e Docker). Não expõe nenhum dado da empresa.
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', service: 'forkwords' });
+});
+
 // ---------- Persistência (arquivo JSON) ----------
 
 function emptyData() {

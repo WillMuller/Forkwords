@@ -434,3 +434,9 @@ test('vendedor vê só a própria comissão e estoquista não acessa', async () 
   const summary = await req('GET', '/api/summary');
   assert.ok(summary.data.monthCommission >= 6);
 });
+
+test('health check responde sem login e sem expor dados', async () => {
+  const res = await fetch(`${BASE}/api/health`);
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(await res.json(), { status: 'ok', service: 'forkwords' });
+});

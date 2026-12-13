@@ -2,7 +2,7 @@
 
 ![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-22%20passando-brightgreen?style=flat)
+![Testes](https://img.shields.io/badge/testes-23%20passando-brightgreen?style=flat)
 
 Sistema completo de gestão e estoque para pequenas empresas, em português e pensado para o celular.
 
@@ -47,6 +47,7 @@ npm run seed
 
 | Método | Rota | O que faz |
 |--------|------|-----------|
+| GET | `/api/health` | Verificação de saúde da API (sem login, para monitoramento) |
 | GET | `/api/setup-needed` | Diz se ainda falta criar a conta do dono |
 | POST | `/api/users/setup` | Cria a conta do dono (só no primeiro acesso) |
 | POST | `/api/auth/login` | Entra com nome + PIN e devolve a sessão |
@@ -132,7 +133,7 @@ Os links abrem o WhatsApp com a mensagem pronta — o envio é confirmado pela p
 npm test
 ```
 
-São 22 testes automatizados com o test runner do próprio Node, subindo o servidor numa porta de teste com dados temporários: setup e login do dono, permissões por perfil, cadastro e busca por código de barras, venda no varejo e no atacado com baixa de estoque, combo com preço fechado, cancelamento com devolução, boleto gerando conta a receber, parcelamento, conta recorrente, anexos, relatório e CSV, alertas, previsão, resumo do painel, links de WhatsApp e comissão de vendedores (taxa gravada na venda, mudança de taxa só para as próximas, cancelamento fora do relatório e permissão por perfil).
+São 23 testes automatizados com o test runner do próprio Node, subindo o servidor numa porta de teste com dados temporários: health check sem login, setup e login do dono, permissões por perfil, cadastro e busca por código de barras, venda no varejo e no atacado com baixa de estoque, combo com preço fechado, cancelamento com devolução, boleto gerando conta a receber, parcelamento, conta recorrente, anexos, relatório e CSV, alertas, previsão, resumo do painel, links de WhatsApp e comissão de vendedores (taxa gravada na venda, mudança de taxa só para as próximas, cancelamento fora do relatório e permissão por perfil).
 
 ### Exemplo — cadastrar um produto
 
@@ -157,7 +158,7 @@ curl -X POST http://localhost:3000/api/sales \
 ```
 forkwords-code/
 ├── server.js          # API REST (Express) — toda a regra de negócio
-├── server.test.js     # 22 testes automatizados (node:test)
+├── server.test.js     # 23 testes automatizados (node:test)
 ├── seed.js            # Dados de exemplo (opcional)
 ├── data.json          # Dados da empresa (começa vazio)
 ├── package.json
