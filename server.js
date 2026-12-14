@@ -431,6 +431,24 @@ app.get('/api/stock', auth, (req, res) => {
   );
 });
 
+// GET /api/stock/reorder — lista de reposição: produtos no mínimo ou abaixo,
+// com a quantidade sugerida para voltar ao dobro do estoque mínimo.
+app.get('/api/stock/reorder', auth, (req, res) => {
+  const data = loadData();
+  const items = data.products
+    .filter((p) => p.minStock > 0 && p.stock <= p.minStock)
+    .map((p) => ({
+      ...presentProduct(p),
+      suggestedQuantity: p.minStock * 2 - p.stock,
+      estimatedCost: Math.round((p.minStock * 2 - p.stock) * (p.cost || 0) * 100) / 100,
+    }))
+    .sort((a, b) => a.stock - b.stock);
+  res.json({
+    items,
+    totalEstimatedCost: Math.round(items.reduce((sum, i) => sum + i.estimatedCost, 0) * 100) / 100,
+  });
+});
+
 // GET /api/stock/movements — histórico de movimentações
 app.get('/api/stock/movements', auth, (req, res) => {
   const data = loadData();

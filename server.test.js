@@ -440,3 +440,17 @@ test('health check responde sem login e sem expor dados', async () => {
   assert.strictEqual(res.status, 200);
   assert.deepStrictEqual(await res.json(), { status: 'ok', service: 'forkwords' });
 });
+
+test('lista de reposição sugere quantidade e custo estimado', async () => {
+  const created = await post('/api/products', {
+    name: 'Produto Reposição', category: 'Teste', cost: 10, price: 20, stock: 2, minStock: 5,
+  });
+  assert.strictEqual(created.status, 201);
+  const reorder = await req('GET', '/api/stock/reorder');
+  assert.strictEqual(reorder.status, 200);
+  const item = reorder.data.items.find((i) => i.id === created.data.id);
+  assert.ok(item);
+  assert.strictEqual(item.suggestedQuantity, 8);
+  assert.strictEqual(item.estimatedCost, 80);
+  assert.ok(reorder.data.totalEstimatedCost >= 80);
+});
