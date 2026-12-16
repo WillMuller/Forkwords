@@ -309,6 +309,22 @@ function validateProduct(body) {
   if (!Number.isInteger(body.stock) || body.stock < 0) {
     return 'O estoque precisa ser um número inteiro maior ou igual a zero.';
   }
+  if (body.minStock !== undefined && body.minStock !== null &&
+      (!Number.isInteger(body.minStock) || body.minStock < 0)) {
+    return 'O estoque mínimo precisa ser um número inteiro maior ou igual a zero.';
+  }
+  if (body.category !== undefined && typeof body.category !== 'string') {
+    return 'A categoria precisa ser um texto.';
+  }
+  if (body.sku !== undefined && typeof body.sku !== 'string') {
+    return 'O código (SKU) precisa ser um texto.';
+  }
+  if (body.expiryDate) {
+    const expiry = typeof body.expiryDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(body.expiryDate) &&
+      new Date(`${body.expiryDate}T12:00:00Z`).toISOString().slice(0, 10) === body.expiryDate;
+    if (!expiry) return 'A data de validade precisa ser uma data válida (AAAA-MM-DD).';
+  }
   return null;
 }
 

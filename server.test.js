@@ -454,3 +454,20 @@ test('lista de reposição sugere quantidade e custo estimado', async () => {
   assert.strictEqual(item.estimatedCost, 80);
   assert.ok(reorder.data.totalEstimatedCost >= 80);
 });
+
+test('rejeita produto com estoque mínimo negativo ou validade inválida', async () => {
+  const badMin = await post('/api/products', {
+    name: 'Produto Inválido', cost: 5, price: 10, stock: 3, minStock: -1,
+  });
+  assert.strictEqual(badMin.status, 400);
+
+  const badExpiry = await post('/api/products', {
+    name: 'Produto Inválido', cost: 5, price: 10, stock: 3, expiryDate: '2026-02-30',
+  });
+  assert.strictEqual(badExpiry.status, 400);
+
+  const badCategory = await post('/api/products', {
+    name: 'Produto Inválido', category: 123, cost: 5, price: 10, stock: 3,
+  });
+  assert.strictEqual(badCategory.status, 400);
+});
